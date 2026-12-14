@@ -68,9 +68,12 @@ class AccountPayment(models.Model):
         the form, so a draft that loses its withholdings on the server keeps the net amount.
         """
         return {
-            rec.id: (rec.withholdings_amount, rec.amount)
+            rec.id: (rec.destination_currency_withholding_amount, rec.amount)
             for rec in self
-            if rec.id and rec.state == "draft" and rec.l10n_ar_fiscal_position_id and rec.withholdings_amount
+            if rec.id
+            and rec.state == "draft"
+            and rec.l10n_ar_fiscal_position_id
+            and rec.destination_currency_withholding_amount
         }
 
     def _l10n_ar_restore_withheld_amounts(self, withheld):
@@ -83,3 +86,10 @@ class AccountPayment(models.Model):
             and rec.currency_id.compare_amounts(rec.amount, withheld[rec.id][1]) == 0
         ):
             rec.amount += rec._l10n_ar_destination_to_amount_currency(withheld[rec.id][0])
+
+    def _l10n_ar_destination_to_amount_currency(self, amount):
+        """Convert an amount in destination currency (B2) to the payment amount currency (A)."""
+        self.ensure_one()
+        if self.counterpart_currency_id != self.destination_currency_id:
+            return amount * (self.accounting_rate or 1.0)
+        return amount / (self.counterpart_rate or 1.0)
